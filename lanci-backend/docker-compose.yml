@@ -1,0 +1,207 @@
+# One command for the whole local platform (story F-02):
+#   cp .env.example .env   (then set IDENTITY_DB_PASSWORD)  ->  docker compose up --build
+# The web app runs separately: npx nx serve web (it proxies /api to http://localhost:8080).
+# Infrastructure ports are bound to this machine only: they have development passwords and no access control.
+services:
+  # Service discovery and health checks (development agent: one node, nothing kept after a restart). Services
+  # register themselves here; nginx and the services look each other up through its DNS on port 53.
+  # -recursor sends every other name (postgres, mailhog) on to Docker's own DNS.
+  consul:
+    image: hashicorp/consul:1.20
+    command: agent -dev -client=0.0.0.0 -dns-port=53 -recursor=127.0.0.11
+    environment:
+      CONSUL_ALLOW_PRIVILEGED_PORTS: "true"
+    ports:
+      - "127.0.0.1:8500:8500"
+    networks:
+      default:
+        ipv4_address: 10.250.0.10
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: identity_auth
+      POSTGRES_USER: ${IDENTITY_DB_USER:-lanci}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:?set IDENTITY_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/postgres/create-marketplace-db.sql:/docker-entrypoint-initdb.d/20-marketplace.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${IDENTITY_DB_USER:-lanci} -d identity_auth"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  # Message broker: services ask notification-service for emails through it (queue lanci.email.send).
+  # Management page: http://localhost:15672
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-lanci}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-lanci-dev}
+      # a fixed cookie avoids a permission error reading the generated one on some Docker Desktop setups
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE:-lanci-dev-cookie}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Sends the emails. Gmail when SMTP_HOST/SMTP_USER/SMTP_PASSWORD are set in .env, MailHog otherwise.
+  notification-service:
+    build:
+      context: .
+      args:
+        MODULE: notification-service
+        PORT: "8085"
+    environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-lanci}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lanci-dev}
+      SMTP_HOST: ${SMTP_HOST:-mailhog}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@lanci.tn}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-LANCI}
+      MAIL_DAILY_CAP: ${MAIL_DAILY_CAP:-300}
+      LANCI_DISCOVERY_CONSUL_URL: http://consul:8500
+      # asks identity for the email address of the person an event is about
+      LANCI_IDENTITY_BASE_URL: http://identity-service.service.consul:8081
+      LANCI_INTERNAL_TOKEN: ${LANCI_INTERNAL_TOKEN:-dev-internal-token}
+      LANCI_AUTH_WEB_BASE_URL: ${LANCI_AUTH_WEB_BASE_URL:-http://localhost:4200}
+    dns: [10.250.0.10]  # finds identity-service by name through Consul
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      identity-service:
+        condition: service_started
+
+  identity-service:
+    build:
+      context: .
+      args:
+        WITH_OCR: "true"
+    environment:
+      # card text check on uploads (needs the Tesseract of this image); off until tuned on real photos
+      LANCI_VERIFICATION_OCR_ENABLED: ${LANCI_VERIFICATION_OCR_ENABLED:-false}
+      # development profile: seeded accounts, OpenAPI page, throw-away signing key
+      SPRING_PROFILES_ACTIVE: dev
+      IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/identity_auth
+      IDENTITY_DB_USER: ${IDENTITY_DB_USER:-lanci}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      SMTP_HOST: mailhog
+      SMTP_PORT: 1025
+      # email goes through RabbitMQ to notification-service (set LANCI_MAIL_TRANSPORT=smtp to send from here)
+      LANCI_MAIL_TRANSPORT: ${LANCI_MAIL_TRANSPORT:-rabbit}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-lanci}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lanci-dev}
+      LANCI_AUTH_WEB_BASE_URL: http://localhost:4200
+      # identity documents: encrypted files in a volume here; Cloudinary (CLOUDINARY_URL) in staging and production
+      LANCI_VERIFICATION_STORAGE: ${LANCI_VERIFICATION_STORAGE:-local}
+      # shared secret of the internal endpoints (verified student, contact of a user) used by other services
+      LANCI_INTERNAL_TOKEN: ${LANCI_INTERNAL_TOKEN:-dev-internal-token}
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+      LANCI_VERIFICATION_LOCAL_PATH: /data/identity-documents
+      LANCI_DISCOVERY_CONSUL_URL: http://consul:8500
+    volumes:
+      - identity-documents:/data/identity-documents
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  marketplace-service:
+    build:
+      context: .
+      args:
+        MODULE: marketplace-service
+        PORT: "8083"
+    environment:
+      MARKETPLACE_DB_URL: jdbc:postgresql://postgres:5432/marketplace
+      MARKETPLACE_DB_USER: ${IDENTITY_DB_USER:-lanci}
+      MARKETPLACE_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      # tokens are checked against the public keys identity-service publishes; "verified student" is asked of it
+      LANCI_IDENTITY_BASE_URL: http://identity-service.service.consul:8081
+      LANCI_INTERNAL_TOKEN: ${LANCI_INTERNAL_TOKEN:-dev-internal-token}
+      LANCI_DISCOVERY_CONSUL_URL: http://consul:8500
+      # portfolio images rest in this volume (set LANCI_MARKETPLACE_STORAGE=cloudinary to use Cloudinary)
+      LANCI_PORTFOLIO_PATH: /data/portfolio-images
+      # business events (application.received) go through RabbitMQ to notification-service
+      LANCI_EVENTS_TRANSPORT: rabbit
+      LANCI_OUTBOX_RELAY: "true"
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-lanci}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lanci-dev}
+      LANCI_MARKETPLACE_STORAGE: ${LANCI_MARKETPLACE_STORAGE:-local}
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+    volumes:
+      - portfolio-images:/data/portfolio-images
+    dns: [10.250.0.10]  # finds identity-service by name through Consul
+    depends_on:
+      postgres:
+        condition: service_healthy
+      identity-service:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+
+  ai-service:
+    build: ./ai-service
+    environment:
+      # tokens are checked against identity's public keys; opportunities and budgets come from marketplace
+      LANCI_IDENTITY_BASE_URL: http://identity-service.service.consul:8081
+      LANCI_MARKETPLACE_BASE_URL: http://marketplace-service.service.consul:8083
+      LANCI_DISCOVERY_CONSUL_URL: http://consul:8500
+      LANCI_INTERNAL_TOKEN: ${LANCI_INTERNAL_TOKEN:-dev-internal-token}
+      # "stub" answers locally; "gemini" needs AI_PROVIDER_API_KEY in your .env
+      AI_PROVIDER: ${AI_PROVIDER:-stub}
+      AI_PROVIDER_API_KEY: ${AI_PROVIDER_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gemini-2.5-flash}
+      # "memory" for one copy; a redis:// address when several copies must share the cache
+      AI_CACHE_URL: ${AI_CACHE_URL:-memory}
+    volumes:
+      - ai-data:/data
+    dns: [10.250.0.10]  # finds identity-service and marketplace-service by name through Consul
+    depends_on:
+      - identity-service
+      - marketplace-service
+
+  proxy:
+    image: nginx:1.27.2-alpine
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      - consul
+      - identity-service
+      - marketplace-service
+      - ai-service
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.250.0.0/24
+
+volumes:
+  postgres-data:
+  identity-documents:
+  portfolio-images:
+  ai-data:

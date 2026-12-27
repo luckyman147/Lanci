@@ -1,0 +1,62 @@
+server:
+  port: 8085
+  shutdown: graceful
+
+spring:
+  application:
+    name: notification-service
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:lanci}
+    password: ${SPRING_RABBITMQ_PASSWORD:lanci-dev}
+    listener:
+      simple:
+        # a failed send is tried again with a growing delay, then goes to the failed queue
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 5
+          initial-interval: 3s
+          multiplier: 3
+          max-interval: 2m
+  # Gmail by default: smtp.gmail.com:587 with STARTTLS and an app password (never the account password).
+  # For MailHog in development set SMTP_HOST=mailhog, SMTP_PORT=1025 and leave SMTP_USER empty.
+  mail:
+    host: ${SMTP_HOST:smtp.gmail.com}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:true}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+
+lanci:
+  identity:
+    # asked for the email address of the person an event is about
+    base-url: ${LANCI_IDENTITY_BASE_URL:http://localhost:8081}
+    internal-token: ${LANCI_INTERNAL_TOKEN:}
+  web:
+    base-url: ${LANCI_AUTH_WEB_BASE_URL:http://localhost:4200}
+  mail:
+    # Gmail only sends as the signed-in account, so this must be that address
+    from: ${MAIL_FROM:no-reply@lanci.tn}
+    from-name: ${MAIL_FROM_NAME:LANCI}
+    daily-cap: ${MAIL_DAILY_CAP:300}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  level:
+    root: INFO

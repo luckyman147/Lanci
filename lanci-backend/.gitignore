@@ -1,0 +1,16 @@
+target/
+data/
+.env
+secrets/
+*.pem
+*.log
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Python (ai-service)
+__pycache__/
+.pytest_cache/
+.coverage
+*.sqlite3

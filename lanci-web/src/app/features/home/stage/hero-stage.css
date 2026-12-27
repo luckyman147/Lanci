@@ -1,0 +1,56 @@
+:host { display: block; }
+.stage { position: relative; height: 340vh; color: #fff; --p: 0;
+  background: radial-gradient(110% 80% at 80% 18%, #1d2f7a 0%, #0b1030 58%), #0b1030; }
+.sticky { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.visual { position: absolute; inset: 0; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none;
+  opacity: 0; transition: opacity 0.9s ease; }
+.poster { position: absolute; right: 12vw; top: 50%; width: min(34vw, 440px); height: auto; transform: translateY(-50%);
+  filter: drop-shadow(0 30px 60px rgba(47, 107, 255, 0.45)); transition: opacity 0.6s ease; }
+/* a soft dark floor under the last screen, so the text stays readable over the cards */
+.fade { position: absolute; inset: auto 0 0 0; height: 55%; pointer-events: none;
+  background: linear-gradient(to top, #0b1030 18%, rgba(11, 16, 48, 0)); opacity: clamp(0, calc((var(--p) - 0.55) * 4), 1); }
+.ready canvas { opacity: 1; }
+.ready .poster { opacity: 0; }
+
+/* each screen of text fades in and out around its own place in the scroll (--c); real HTML, never in the canvas */
+.panel { position: absolute; inset: 0; display: grid; align-content: center; padding: 0 8vw; --c: 0;
+  opacity: clamp(0, calc(1.6 - max(var(--p) - var(--c), var(--c) - var(--p)) * 5.5), 1);
+  transform: translateY(calc((var(--p) - var(--c)) * -60px)); }
+.p1 { --c: 0.5; justify-items: end; }
+.p2 { --c: 1; align-content: end; justify-items: center; text-align: center; padding-bottom: 9vh; }
+.copy { display: grid; gap: 18px; max-width: min(46vw, 600px); justify-items: start; }
+.p2 .copy { max-width: 640px; justify-items: center; }
+h1, h2 { color: #fff; margin: 0; line-height: 1.06; }
+h1 { font-size: clamp(32px, 4.3vw, 56px); }
+h2 { font-size: clamp(28px, 3.4vw, 44px); }
+.lead { margin: 0; font-size: 17px; line-height: 1.6; color: #cbd2ea; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; }
+.p2 .row { justify-content: center; }
+.stage .btn:not(.btn-primary) { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+.stage .btn:not(.btn-primary):hover { background: rgba(255, 255, 255, 0.1); }
+.hint { font-size: 13px; color: #8d97bd; animation: nudge 2.4s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(4px); } }
+
+/* no WebGL, or reduced motion: the three screens are simply stacked, with the still image or frame behind the first */
+.flat { height: auto; }
+.flat .sticky { position: relative; height: auto; overflow: visible; }
+.flat .visual { height: 100svh; }
+.flat .panel { position: relative; inset: auto; min-height: 100svh; opacity: 1; transform: none; }
+.flat .p1, .flat .p2 { min-height: 60svh; align-content: center; }
+.flat .hint { animation: none; }
+.flat .fade { display: none; }
+
+@media (max-width: 800px) {
+  .panel { align-content: end; padding: 0 6vw 7vh; }
+  .copy { max-width: 100%; }
+  .p1 { justify-items: start; }
+  .poster { right: 50%; top: 24%; width: 52vw; transform: translate(50%, -50%); }
+  h1 { font-size: clamp(26px, 7.4vw, 34px); }
+  .lead { font-size: 15px; }
+  .flat .panel { min-height: 100svh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hint { animation: none; }
+  canvas, .poster { transition: none; }
+}

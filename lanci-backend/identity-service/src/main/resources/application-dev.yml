@@ -1,0 +1,25 @@
+# Development profile. Nothing here is a real secret: do not copy these values anywhere else.
+lanci:
+  auth:
+    cookie-secure: false
+    # base64 of 32 bytes; dev only
+    secret-key: ${LANCI_AUTH_SECRET_KEY:ZGV2LW9ubHktMzItYnl0ZS1rZXktZm9yLWxhbmNpISE=}
+    jwt:
+      ephemeral-keys: true
+
+  verification:
+    storage: local
+    # base64 keys, dev only
+    master-key: ${LANCI_VERIFICATION_MASTER_KEY:ZGV2LW9ubHktdmVyaWZpY2F0aW9uLW1hc3Rlci1rZXk=}
+    cin-pepper: ${LANCI_VERIFICATION_CIN_PEPPER:ZGV2LW9ubHktY2luLXBlcHBlci1mb3ItbGFuY2ktMDEyMzQ1Njc4OQ==}
+    internal-token: ${LANCI_INTERNAL_TOKEN:dev-internal-token}
+
+spring:
+  datasource:
+    password: ${IDENTITY_DB_PASSWORD:lanci}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

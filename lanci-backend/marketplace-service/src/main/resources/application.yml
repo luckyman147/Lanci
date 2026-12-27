@@ -1,0 +1,64 @@
+server:
+  port: 8083
+  forward-headers-strategy: framework
+  shutdown: graceful
+
+spring:
+  application:
+    name: marketplace-service
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:lanci}
+    password: ${SPRING_RABBITMQ_PASSWORD:lanci-dev}
+    publisher-confirm-type: correlated
+  datasource:
+    url: ${MARKETPLACE_DB_URL:jdbc:postgresql://localhost:5432/marketplace}
+    username: ${MARKETPLACE_DB_USER:lanci}
+    password: ${MARKETPLACE_DB_PASSWORD:}
+  flyway:
+    locations: classpath:db/migration/marketplace
+    user: ${MARKETPLACE_FLYWAY_USER:${MARKETPLACE_DB_USER:lanci}}
+    password: ${MARKETPLACE_FLYWAY_PASSWORD:${MARKETPLACE_DB_PASSWORD:}}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+lanci:
+  events:
+    # rabbit: business events go to RabbitMQ; none: they wait in the outbox table (no broker needed)
+    transport: ${LANCI_EVENTS_TRANSPORT:none}
+  outbox:
+    relay-enabled: ${LANCI_OUTBOX_RELAY:false}
+  marketplace:
+    identity-base-url: ${LANCI_IDENTITY_BASE_URL:http://localhost:8081}
+    internal-token: ${LANCI_INTERNAL_TOKEN:}
+    issuer: ${LANCI_AUTH_ISSUER:https://auth.lanci.tn}
+    audience: ${LANCI_AUTH_AUDIENCE:lanci-api}
+    portfolio-path: ${LANCI_PORTFOLIO_PATH:./data/portfolio-images}
+    # local (a folder) or cloudinary (needs CLOUDINARY_URL)
+    storage: ${LANCI_MARKETPLACE_STORAGE:local}
+    cloudinary-url: ${CLOUDINARY_URL:}
+    environment: ${LANCI_ENVIRONMENT:dev}
+
+management:
+  health:
+    rabbit:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"

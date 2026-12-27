@@ -1,0 +1,106 @@
+server:
+  port: 8081
+  forward-headers-strategy: framework
+  shutdown: graceful
+
+spring:
+  application:
+    name: identity-service
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:lanci}
+    password: ${SPRING_RABBITMQ_PASSWORD:lanci-dev}
+    publisher-confirm-type: correlated
+  datasource:
+    url: ${IDENTITY_DB_URL:jdbc:postgresql://localhost:5432/identity_auth}
+    username: ${IDENTITY_DB_USER:lanci}
+    password: ${IDENTITY_DB_PASSWORD:}
+  flyway:
+    locations: classpath:db/migration/auth,classpath:db/migration/verification
+    user: ${IDENTITY_FLYWAY_USER:${IDENTITY_DB_USER:lanci}}
+    password: ${IDENTITY_FLYWAY_PASSWORD:${IDENTITY_DB_PASSWORD:}}
+  servlet:
+    multipart:
+      # the use case refuses files over 5 MB with a clear message; this only bounds the request itself
+      max-file-size: 6MB
+      max-request-size: 7MB
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      # without timeouts a hung mail server would hold the outbox transaction open forever
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+
+lanci:
+  auth:
+    web-base-url: ${LANCI_AUTH_WEB_BASE_URL:http://localhost:4200}
+    terms-current-version: ${LANCI_AUTH_TERMS_CURRENT_VERSION:2026-12}
+    expose-attempts-left: ${LANCI_AUTH_EXPOSE_ATTEMPTS_LEFT:true}
+    secret-key: ${LANCI_AUTH_SECRET_KEY}
+    cookie-secure: true
+    jwt:
+      private-key-path: ${LANCI_AUTH_JWT_PRIVATE_KEY_PATH:}
+      public-key-path: ${LANCI_AUTH_JWT_PUBLIC_KEY_PATH:}
+  verification:
+    privacy-version: ${LANCI_VERIFICATION_PRIVACY_VERSION:1.0}
+    retention-days: 30
+    # cloudinary (default) or local; local keeps the encrypted files in a folder for development
+    storage: ${LANCI_VERIFICATION_STORAGE:cloudinary}
+    environment: ${LANCI_ENVIRONMENT:dev}
+    local-storage-path: ${LANCI_VERIFICATION_LOCAL_PATH:./data/identity-documents}
+    cloudinary-url: ${CLOUDINARY_URL:}
+    master-key: ${LANCI_VERIFICATION_MASTER_KEY:}
+    cin-pepper: ${LANCI_VERIFICATION_CIN_PEPPER:}
+    clamav-host: ${CLAMAV_HOST:}
+    # reads the text of ID and student card photos with Tesseract (see Dockerfile WITH_OCR); never stored or logged
+    ocr:
+      enabled: ${LANCI_VERIFICATION_OCR_ENABLED:false}
+      languages: fra+ara+eng
+      timeout-seconds: 10
+      max-concurrent: 2
+    internal-token: ${LANCI_INTERNAL_TOKEN:}
+  mail:
+    # smtp: identity sends the mail itself; rabbit: it asks notification-service through RabbitMQ
+    transport: ${LANCI_MAIL_TRANSPORT:smtp}
+    from: ${MAIL_FROM:no-reply@lanci.tn}
+    from-name: ${MAIL_FROM_NAME:LANCI}
+    daily-cap: ${MAIL_DAILY_CAP:300}
+  bootstrap:
+    superadmin-email: ${LANCI_BOOTSTRAP_SUPERADMIN_EMAIL:}
+    superadmin-password: ${LANCI_BOOTSTRAP_SUPERADMIN_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    mail:
+      # a mail outage must never take sign-in down: the outbox retries instead
+      enabled: false
+    rabbit:
+      # same for RabbitMQ (and it may be off entirely with mail transport smtp)
+      enabled: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"

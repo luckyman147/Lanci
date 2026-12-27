@@ -1,0 +1,9 @@
+# The shared integration-test context makes many calls from one address in a short time: no limit applies
+# there. RateLimitIT sets small limits for its own context and tests the limiting.
+lanci:
+  marketplace:
+    rate-limit:
+      browse: 100000
+      detail: 100000
+      apply: 100000
+      write: 100000
