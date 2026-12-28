@@ -18,24 +18,6 @@ office. The interface is in French, English and Arabic (right to left).
 
 ![Overall architecture](docs/diagrams/01-overview.png)
 
-```mermaid
-flowchart LR
-  WEB["Web app<br/>Angular"] & BO["Back office<br/>Angular"] -->|"/api/v1"| GW["Gateway<br/>nginx"]
-  GW --> ID["identity-service<br/>Spring Boot :8081"]
-  GW --> MK["marketplace-service<br/>Spring Boot :8083"]
-  GW --> AI["ai-service<br/>FastAPI :8084"]
-  GW -. "find healthy instances" .-> CONSUL[("Consul")]
-  ID --> PG[("PostgreSQL<br/>identity_auth, marketplace")]
-  MK --> PG
-  ID -->|"events"| MQ{{"RabbitMQ"}}
-  MK -->|"events"| MQ
-  MQ --> NT["notification-service<br/>Spring Boot :8085"]
-  MQ --> ID
-  MQ --> MK
-  NT --> SMTP["SMTP"]
-  AI --> LLM["Gemini"]
-```
-
 ## Microservices
 
 | Service | Stack | What it does | Owns |
