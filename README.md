@@ -7,7 +7,11 @@ vérifier, publie des opportunités, discute avec les candidats et confirme le t
 identités et modère depuis un back-office. L'application est disponible en français, en anglais et en arabe (de droite
 à gauche).
 
-**Vidéo de promotion :** bientôt disponible.
+## La vidéo de promotion
+
+<a href="docs/video/lanci-promo.mp4"><img src="docs/video/lanci-promo.webp" alt="Vidéo de promotion de LANCI" width="100%"></a>
+
+**[▶ Regarder avec le son (MP4, 58 secondes)](docs/video/lanci-promo.mp4)**
 
 ## L'architecture en vidéo
 
