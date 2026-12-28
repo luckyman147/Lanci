@@ -250,6 +250,26 @@ Il faut Docker, ainsi que Node.js et npm pour l'application web.
 IDENTITY_DB_PASSWORD=choisissez-un-mot-de-passe-local
 ```
 
+### Initialiser la clé API Gemini
+
+> **⚠️ Sans clé Gemini, l'assistant IA ne donne pas de vraies réponses** : il utilise un bouchon local de test.
+
+1. Créez une clé sur [Google AI Studio](https://aistudio.google.com/apikey).
+2. Ajoutez ces trois lignes à `lanci-backend/.env` :
+
+```
+AI_PROVIDER=gemini
+AI_PROVIDER_API_KEY=votre-clé-ici
+AI_MODEL=gemini-3.5-flash-lite
+```
+
+3. Démarrez les services avec la commande ci-dessous. S'ils tournent déjà, rechargez l'assistant avec
+   `docker compose up -d ai-service`.
+
+Indiquez bien `AI_MODEL` : le modèle par défaut, `gemini-2.5-flash`, n'est plus ouvert aux nouvelles clés. Ne mettez
+jamais la clé dans Git : le fichier `.env` est ignoré. Les autres réglages sont dans
+[`.env.example`](lanci-backend/.env.example) ; n'ajoutez que ceux dont vous avez besoin.
+
 Puis démarrez le tout :
 
 ```powershell
@@ -277,11 +297,6 @@ npm start
 | http://localhost:8025 | MailHog, la boîte mail de développement |
 | http://localhost:15672 | Administration de RabbitMQ |
 | http://localhost:8500 | Consul |
-
-Par défaut, l'assistant répond avec un bouchon local. Pour de vraies réponses, ajoutez dans `.env` :
-`AI_PROVIDER=gemini`, `AI_PROVIDER_API_KEY=votre clé` et `AI_MODEL=` un modèle accessible avec votre clé (le modèle
-par défaut, `gemini-2.5-flash`, n'est plus ouvert aux nouvelles clés). Les autres réglages sont dans
-[`.env.example`](lanci-backend/.env.example) ; n'ajoutez que ceux dont vous avez besoin.
 
 > **Développement local uniquement.** Le fichier compose utilise le profil `dev` : des comptes pré-créés avec un mot
 > de passe connu, et des jetons et clés par défaut publics dans ce dépôt. N'exposez jamais cette installation sur un
