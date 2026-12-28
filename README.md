@@ -65,27 +65,6 @@ Les routes `/api/v1/internal/*` ne sont pas exposées par la passerelle et exige
 Le changement et son message sont écrits dans la même transaction (**patron outbox**), puis relayés vers RabbitMQ avec
 accusé de réception. Les envois en échec sont retentés, puis conservés dans une file d'échecs.
 
-```mermaid
-sequenceDiagram
-  participant S as Étudiant
-  participant MK as marketplace-service
-  participant MQ as RabbitMQ (lanci.events)
-  participant NT as notification-service
-  participant ID as identity-service
-  S->>MK: postule à une opportunité
-  MK->>MK: enregistre candidature + ligne outbox
-  MK-->>S: acceptée
-  MK->>MQ: application.received
-  par email
-    MQ->>NT: sa propre file
-    NT->>ID: à qui écrire ?
-    NT->>NT: envoie l'email
-  and cloche
-    MQ->>ID: sa propre file
-    ID->>ID: ajoute à la boîte de l'entreprise
-  end
-```
-
 | Message | De | Vers | Effet |
 |---|---|---|---|
 | demande d'email (`lanci.email`) | identity | notification | Confirmation, mot de passe, invitation, résultat de vérification |
