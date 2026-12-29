@@ -246,20 +246,43 @@ docs/
 
 ## Lancer en local
 
-Il faut Docker, ainsi que Node.js et npm pour l'application web.
+Tout le backend (passerelle, 4 microservices, PostgreSQL, RabbitMQ, Consul, MailHog) démarre avec Docker Compose.
+L'application web se lance à part.
 
-**Backend.** Dans `lanci-backend`, créez un fichier `.env` avec une ligne :
+### 0. Ce qu'il faut installer
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/), **démarré**
+- Git
+- [Node.js](https://nodejs.org/) 22 (ou 20.19 et plus) avec npm, pour l'application web
+
+Java et Python ne sont pas nécessaires : les services sont construits dans Docker.
+
+### 1. Récupérer le projet
+
+```powershell
+git clone https://github.com/luckyman147/Lanci.git
+```
+
+```powershell
+cd Lanci/lanci-backend
+```
+
+### 2. Créer le fichier `.env`
+
+Dans `lanci-backend`, créez un fichier nommé `.env`. Une seule ligne est obligatoire :
 
 ```
 IDENTITY_DB_PASSWORD=choisissez-un-mot-de-passe-local
 ```
 
-### Initialiser la clé API Gemini
+Les trois réglages suivants sont facultatifs. Ajoutez-les dans le même fichier. Ce fichier est ignoré par Git : **n'y
+mettez jamais de secret ailleurs**.
+
+### 3. Initialiser la clé API Gemini (assistant IA)
 
 > **⚠️ Sans clé Gemini, l'assistant IA ne donne pas de vraies réponses** : il utilise un bouchon local de test.
 
-1. Créez une clé sur [Google AI Studio](https://aistudio.google.com/apikey).
-2. Ajoutez ces trois lignes à `lanci-backend/.env` :
+Créez une clé sur [Google AI Studio](https://aistudio.google.com/apikey), puis ajoutez à `.env` :
 
 ```
 AI_PROVIDER=gemini
@@ -267,20 +290,109 @@ AI_PROVIDER_API_KEY=votre-clé-ici
 AI_MODEL=gemini-3.5-flash-lite
 ```
 
-3. Démarrez les services avec la commande ci-dessous. S'ils tournent déjà, rechargez l'assistant avec
-   `docker compose up -d ai-service`.
+Indiquez bien `AI_MODEL` : le modèle par défaut, `gemini-2.5-flash`, n'est plus ouvert aux nouvelles clés.
 
-Indiquez bien `AI_MODEL` : le modèle par défaut, `gemini-2.5-flash`, n'est plus ouvert aux nouvelles clés. Ne mettez
-jamais la clé dans Git : le fichier `.env` est ignoré. Les autres réglages sont dans
-[`.env.example`](lanci-backend/.env.example) ; n'ajoutez que ceux dont vous avez besoin.
+### 4. Initialiser Cloudinary (stockage des fichiers)
 
-Puis démarrez le tout :
+Sans Cloudinary, les fichiers restent dans des volumes Docker sur votre machine : rien à faire.
 
-```powershell
-docker compose up --build
+1. Créez un compte sur [Cloudinary](https://cloudinary.com/users/register_free).
+2. Dans la console Cloudinary, ouvrez les clés API (**API Keys**) et notez le *cloud name*, l'*API key* et
+   l'*API secret*.
+3. Ajoutez à `.env` :
+
+```
+CLOUDINARY_URL=cloudinary://API_KEY:API_SECRET@CLOUD_NAME
+LANCI_VERIFICATION_STORAGE=cloudinary
+LANCI_MARKETPLACE_STORAGE=cloudinary
 ```
 
-**Application web.** Dans `lanci-web`, dirigez le serveur de développement vers la passerelle puis démarrez-le :
+4. Si les services tournent déjà, rechargez les deux qui l'utilisent :
+
+```powershell
+docker compose up -d identity-service marketplace-service
+```
+
+| Service | Ce qu'il envoie | Dossier Cloudinary | Accès |
+|---|---|---|---|
+| identity-service | documents d'identité, **chiffrés avant l'envoi** | `lanci/dev/identity/` | privé |
+| marketplace-service | CV (PDF) | `lanci/dev/cv/` | privé |
+| marketplace-service | images du portfolio | `lanci/dev/portfolio/` | adresse publique chez Cloudinary |
+
+Les fichiers déjà enregistrés en local ne sont pas copiés vers Cloudinary. Cette configuration Docker chiffre les
+documents avec des **clés de développement publiques** : n'envoyez pas de vraies cartes d'identité.
+
+### 5. Envoyer de vrais emails (facultatif)
+
+Par défaut, les emails arrivent dans MailHog (http://localhost:8025). Pour les envoyer avec Gmail, créez un
+[mot de passe d'application](https://myaccount.google.com/apppasswords), puis ajoutez à `.env` :
+
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_AUTH=true
+SMTP_STARTTLS=true
+SMTP_USER=votre-adresse@gmail.com
+SMTP_PASSWORD=mot-de-passe-d-application
+MAIL_FROM=votre-adresse@gmail.com
+```
+
+### 6. Démarrer le serveur et tous les microservices
+
+Depuis `lanci-backend` :
+
+```powershell
+docker compose up -d --build
+```
+
+Le premier démarrage télécharge et compile tout : comptez plusieurs minutes. Vérifiez ensuite que les conteneurs sont
+démarrés (`healthy` pour les services) :
+
+```powershell
+docker compose ps
+```
+
+La passerelle répond sur http://localhost:8080/healthz avec `ok`. Consul (http://localhost:8500) montre les services
+enregistrés.
+
+### 7. Ouvrir chaque microservice
+
+En temps normal, **seule la passerelle est ouverte** : l'application passe par http://localhost:8080. Pour ouvrir aussi
+chaque service directement sur votre machine, ajoutez le fichier `docker-compose.ports.yml` :
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.ports.yml up -d
+```
+
+| Microservice | État de santé | Documentation de l'API |
+|---|---|---|
+| identity-service | http://localhost:8081/actuator/health | http://localhost:8081/swagger-ui/index.html |
+| marketplace-service | http://localhost:8083/actuator/health | — |
+| ai-service | http://localhost:8084/healthz | http://localhost:8084/docs |
+| notification-service | http://localhost:8085/actuator/health | — (il n'a pas d'API) |
+
+Travailler sur un seul service (remplacez `identity-service` par le nom voulu) :
+
+```powershell
+docker compose logs -f identity-service
+```
+
+```powershell
+docker compose restart identity-service
+```
+
+Après une modification du code de ce service :
+
+```powershell
+docker compose up -d --build identity-service
+```
+
+`restart` ne relit pas le fichier `.env` : après un changement de réglage, utilisez `docker compose up -d`.
+
+### 8. Démarrer l'application web
+
+Dans un **deuxième terminal**, depuis le dossier `Lanci/lanci-web`, dirigez le serveur de développement vers la
+passerelle puis démarrez-le :
 
 ```powershell
 $env:LANCI_API = "http://localhost:8080"; $env:LANCI_MARKET_API = $env:LANCI_API; $env:LANCI_AI_API = $env:LANCI_API
@@ -294,13 +406,35 @@ npm install
 npm start
 ```
 
+Ouvrez http://localhost:4200. Pour vous connecter, créez un compte, puis confirmez l'email depuis MailHog (ou votre
+boîte mail si vous avez configuré Gmail).
+
 | Adresse | Contenu |
 |---|---|
 | http://localhost:4200 | Application web |
 | http://localhost:8080 | Passerelle de l'API |
 | http://localhost:8025 | MailHog, la boîte mail de développement |
-| http://localhost:15672 | Administration de RabbitMQ |
+| http://localhost:15672 | Administration de RabbitMQ (`lanci` / `lanci-dev`) |
 | http://localhost:8500 | Consul |
+
+### 9. Arrêter
+
+```powershell
+docker compose down
+```
+
+Les données sont gardées. `docker compose down -v` les **efface** (base de données et fichiers).
+
+### En cas de problème
+
+| Message ou symptôme | Solution |
+|---|---|
+| `set IDENTITY_DB_PASSWORD in .env` | Le fichier `.env` manque dans `lanci-backend` |
+| `port is already allocated` | Un autre programme utilise le port (souvent 8080 ou 5432) : arrêtez-le |
+| `Pool overlaps with other one on this address space` | Un autre réseau Docker utilise `10.250.0.0/24` (souvent une autre copie du projet) : faites `docker compose down` dans cette copie |
+| `502` juste après le démarrage | Les services Java démarrent encore : attendez une minute |
+| `password authentication failed` | Le mot de passe a changé après le premier démarrage : `docker compose down -v` (efface les données) |
+| L'IA répond un texte de test | Vérifiez les trois lignes Gemini, puis `docker compose up -d ai-service` |
 
 > **Développement local uniquement.** Le fichier compose utilise le profil `dev` : des comptes pré-créés avec un mot
 > de passe connu, et des jetons et clés par défaut publics dans ce dépôt. N'exposez jamais cette installation sur un

@@ -1,0 +1,16 @@
+# Optional: also open each microservice directly, on this machine only (normally only the gateway is published).
+#   docker compose -f docker-compose.yml -f docker-compose.ports.yml up -d
+# For development only: it bypasses the gateway and its rate limits.
+services:
+  identity-service:
+    ports:
+      - "127.0.0.1:8081:8081"
+  marketplace-service:
+    ports:
+      - "127.0.0.1:8083:8083"
+  ai-service:
+    ports:
+      - "127.0.0.1:8084:8084"
+  notification-service:
+    ports:
+      - "127.0.0.1:8085:8085"
